@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班級座位管理系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            box-sizing: border-box;
+        }
+        
+        .student-card {
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            min-height: 120px;
+        }
+        
+        .student-card:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .student-card.selected {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+        
+        .empty-seat {
+            border: 2px dashed #d1d5db;
+            background: #f9fafb;
+        }
+        
+        .empty-seat:hover {
+            border-color: #9ca3af;
+            background: #f3f4f6;
+        }
+        
+        .dragging {
+            opacity: 0.5;
+            transform: rotate(5deg);
+        }
+        
+        .drop-zone {
+            border-color: #3b82f6 !important;
+            background: #eff6ff !important;
+        }
+        
+        .modal {
+            backdrop-filter: blur(4px);
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .seat-grid {
+            display: grid;
+            gap: 8px;
+            padding: 20px;
+            background: #f8fafc;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+        }
+        
+        .interactive-seat {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        
+        .interactive-seat:hover {
+            transform: scale(1.05);
+            z-index: 10;
+        }
+        
+        .interactive-seat.highlighted {
+            animation: pulse 2s infinite;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+        
+        .student-info-popup {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100%);
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+            z-index: 20;
+            min-width: 200px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s ease;
+        }
+        
+        .interactive-seat:hover .student-info-popup {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        .quick-action-btn {
+            transition: all 0.2s ease;
+            font-size: 12px;
+            padding: 4px 8px;
+        }
+        
+        .quick-action-btn:hover {
+            transform: translateY(-1px);
+        }
+        
+        .attendance-indicator {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        .present { background: #10b981; }
+        .absent { background: #ef4444; }
+        .late { background: #f59e0b; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-full">
+    <!-- 頂部導航 -->
+    <nav class="bg-white shadow-sm border-b">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center space-x-4">
+                    <h1 class="text-xl font-semibold text-gray-900">班級座位管理系統</h1>
+                    <div class="text-sm text-gray-600" id="classInfo">請設定班級資訊</div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button onclick="showClassSettings()" class="text-sm text-gray-600 hover:text-gray-900">班級設定</button>
+                    <button onclick="showStudentManager()" class="text-sm text-gray-600 hover:text-gray-900">學生管理</button>
+                    <button onclick="showSeatingChart()" class="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">座位表</button>
+                    <button onclick="showInteractiveSeating()" class="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm hover:bg-indigo-700">互動座位表</button>
+                    <button onclick="showScoreMode()" class="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700">評分模式</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- 主要內容區域 -->
+        <div id="mainContent">
+            <!-- 歡迎頁面 -->
+            <div id="welcomePage" class="text-center py-16">
+                <div class="max-w-md mx-auto">
+                    <div class="text-6xl mb-6">🏫</div>
+                    <h2 class="text-2xl font-bold text-gray-900 mb-4">歡迎使用班級座位管理系統</h2>
+                    <p class="text-gray-600 mb-8">請先設定班級資訊和學生名單，然後開始管理座位和評分</p>
+                    <button onclick="showClassSettings()" class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700">開始設定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 班級設定模態框 -->
+    <div id="classModal" class="fixed inset-0 bg-black bg-opacity-50 modal hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full fade-in">
+                <div class="p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">班級設定</h3>
+                    <form id="classForm" onsubmit="saveClassSettings(event)">
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">班級名稱</label>
+                            <input type="text" id="className" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="例：三年一班" required>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 mb-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">座位行數</label>
+                                <input type="number" id="seatRows" min="3" max="8" value="6" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">座位列數</label>
+                                <input type="number" id="seatCols" min="3" max="8" value="6" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                        <div class="flex justify-end space-x-3">
+                            <button type="button" onclick="closeClassSettings()" class="px-4 py-2 text-gray-600 hover:text-gray-800">取消</button>
+                            <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700">儲存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 學生管理模態框 -->
+    <div id="studentModal" class="fixed inset-0 bg-black bg-opacity-50 modal hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-96 overflow-hidden fade-in">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-medium text-gray-900">學生管理</h3>
+                        <div class="flex items-center space-x-3">
+                            <button onclick="batchAddStudents()" class="bg-purple-600 text-white px-3 py-2 rounded-md text-sm hover:bg-purple-700">
+                                📋 批量新增
+                            </button>
+                            <button onclick="closeStudentManager()" class="text-gray-400 hover:text-gray-600">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col lg:flex-row gap-6">
+                        <!-- 新增學生表單 -->
+                        <div class="lg:w-1/3">
+                            <h4 class="font-medium text-gray-900 mb-3">新增學生</h4>
+                            <form id="studentForm" onsubmit="addStudent(event)">
+                                <div class="mb-3">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">座號</label>
+                                    <input type="number" id="studentNumber" min="1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">姓名</label>
+                                    <input type="text" id="studentName" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">頭像</label>
+                                    <div class="grid grid-cols-4 gap-2" id="avatarSelector">
+                                        <!-- 頭像選擇器將由JavaScript生成 -->
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 font-medium">
+                                    ➕ 新增學生
+                                </button>
+                            </form>
+                        </div>
+                        
+                        <!-- 學生列表 -->
+                        <div class="lg:w-2/3">
+                            <h4 class="font-medium text-gray-900 mb-3">學生列表</h4>
+                            <div class="max-h-80 overflow-y-auto">
+                                <div id="studentList" class="space-y-2">
+                                    <!-- 學生列表將由JavaScript生成 -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全域變數
+        let classData = {
+            name: '',
+            rows: 6,
+            cols: 6
+        };
+        
+        let students = [];
+        let seatingChart = [];
+        let selectedAvatar = '👦';
+        let currentMode = 'welcome'; // welcome, seating, scoring
+        let selectedStudents = new Set();
+        let currentAction = null;
+
+        const avatars = ['👦', '👧', '👨', '👩', '👱‍♂️', '👱‍♀️', '🧑', '👶', '🧒', '👦🏻', '👧🏻', '👨🏻', '👩🏻', '👱🏻‍♂️', '👱🏻‍♀️'];
+
+        // 初始化
+        function init() {
+            loadData();
+            setupAvatarSelector();
+            updateClassInfo();
+            
+            if (students.length === 0) {
+                showWelcomePage();
+            } else {
+                showSeatingChart();
+            }
+        }
+
+        // 載入資料
+        function loadData() {
+            const savedClass = localStorage.getItem('classData');
+            const savedStudents = localStorage.getItem('students');
+            const savedSeating = localStorage.getItem('seatingChart');
+            
+            if (savedClass) {
+                classData = JSON.parse(savedClass);
+            }
+            if (savedStudents) {
+                students = JSON.parse(savedStudents);
+            }
+            if (savedSeating) {
+                seatingChart = JSON.parse(savedSeating);
+            } else {
+                initializeSeatingChart();
+            }
+        }
+
+        // 儲存資料
+        function saveData() {
+            localStorage.setItem('classData', JSON.stringify(classData));
+            localStorage.setItem('students', JSON.stringify(students));
+            localStorage.setItem('seatingChart', JSON.stringify(seatingChart));
+        }
+
+        // 更新班級資訊顯示
+        function updateClassInfo() {
+            const info = document.getElementById('classInfo');
+            if (classData.name) {
+                info.textContent = `${classData.name} (${students.length}位學生)`;
+            } else {
+                info.textContent = '請設定班級資訊';
+            }
+        }
+
+        // 顯示歡迎頁面
+        function showWelcomePage() {
+            currentMode = 'welcome';
+            document.getElementById('mainContent').innerHTML = `
+                <div id="welcomePage" class="text-center py-16">
+                    <div class="max-w-md mx-auto">
+                        <div class="text-6xl mb-6">🏫</div>
+                        <h2 class="text-2xl font-bold text-gray-900 mb-4">歡迎使用班級座位管理系統</h2>
+                        <p class="text-gray-600 mb-8">請先設定班級資訊和學生名單，然後開始管理座位和評分</p>
+                        <button onclick="showClassSettings()" class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700">開始設定</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 顯示班級設定
+        function showClassSettings() {
+            document.getElementById('className').value = classData.name;
+            document.getElementById('seatRows').value = classData.rows;
+            document.getElementById('seatCols').value = classData.cols;
+            document.getElementById('classModal').classList.remove('hidden');
+        }
+
+        // 關閉班級設定
+        function closeClassSettings() {
+            document.getElementById('classModal').classList.add('hidden');
+        }
+
+        // 儲存班級設定
+        function saveClassSettings(event) {
+            event.preventDefault();
+            
+            classData.name = document.getElementById('className').value;
+            classData.rows = parseInt(document.getElementById('seatRows').value);
+            classData.cols = parseInt(document.getElementById('seatCols').value);
+            
+            initializeSeatingChart();
+            saveData();
+            updateClassInfo();
+            closeClassSettings();
+            
+            if (currentMode === 'welcome') {
+                showStudentManager();
+            }
+        }
+
+        // 初始化座位表
+        function initializeSeatingChart() {
+            seatingChart = [];
+            for (let row = 0; row < classData.rows; row++) {
+                seatingChart[row] = [];
+                for (let col = 0; col < classData.cols; col++) {
+                    seatingChart[row][col] = null;
+                }
+            }
+        }
+
+        // 設置頭像選擇器
+        function setupAvatarSelector() {
+            const selector = document.getElementById('avatarSelector');
+            selector.innerHTML = '';
+            
+            avatars.forEach(avatar => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'p-2 text-2xl border rounded hover:bg-gray-50 focus:ring-2 focus:ring-blue-500';
+                btn.textContent = avatar;
+                btn.onclick = () => {
+                    selectedAvatar = avatar;
+                    // 更新選中狀態
+                    selector.querySelectorAll('button').forEach(b => b.classList.remove('bg-blue-100', 'border-blue-500'));
+                    btn.classList.add('bg-blue-100', 'border-blue-500');
+                };
+                
+                if (avatar === selectedAvatar) {
+                    btn.classList.add('bg-blue-100', 'border-blue-500');
+                }
+                
+                selector.appendChild(btn);
+            });
+        }
+
+        // 顯示學生管理
+        function showStudentManager() {
+            setupAvatarSelector();
+            renderStudentList();
+            document.getElementById('studentModal').classList.remove('hidden');
+            
+            // 確保表單事件正確綁定
+            const form = document.getElementById('studentForm');
+            if (form) {
+                form.onsubmit = addStudent;
+            }
+        }
+
+        // 關閉學生管理
+        function closeStudentManager() {
+            document.getElementById('studentModal').classList.add('hidden');
+        }
+
+        // 新增學生
+        function addStudent(event) {
+            event.preventDefault();
+            
+            const numberInput = document.getElementById('studentNumber');
+            const nameInput = document.getElementById('studentName');
+            
+            if (!numberInput || !nameInput) {
+                alert('表單元素未找到，請重新開啟學生管理！');
+                return;
+            }
+            
+            const number = parseInt(numberInput.value);
+            const name = nameInput.value.trim();
+            
+            if (!name) {
+                alert('請輸入學生姓名！');
+                nameInput.focus();
+                return;
+            }
+            
+            if (!number || number < 1) {
+                alert('請輸入有效的座號！');
+                numberInput.focus();
+                return;
+            }
+            
+            // 檢查座號是否重複
+            if (students.find(s => s.number === number)) {
+                alert('座號已存在！請使用其他座號。');
+                numberInput.focus();
+                return;
+            }
+            
+            const student = {
+                id: Date.now(),
+                number: number,
+                name: name,
+                avatar: selectedAvatar,
+                score: 0,
+                records: [],
+                seatRow: null,
+                seatCol: null,
+                attendance: 'present' // present, absent, late
+            };
+            
+            students.push(student);
+            students.sort((a, b) => a.number - b.number);
+            
+            saveData();
+            updateClassInfo();
+            renderStudentList();
+            
+            // 清空表單並設定下一個座號
+            document.getElementById('studentForm').reset();
+            setupAvatarSelector(); // 重新設置頭像選擇器
+            const nextNumber = students.length > 0 ? Math.max(...students.map(s => s.number)) + 1 : 1;
+            numberInput.value = nextNumber;
+            nameInput.focus();
+            
+            // 顯示成功訊息
+            showSuccessMessage(`成功新增學生：${number}號 ${name}`);
+        }
+
+        // 顯示成功訊息
+        function showSuccessMessage(message) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed top-4 right-4 bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg z-50 fade-in';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.remove();
+            }, 3000);
+        }
+
+        // 快速新增學生
+        function quickAddStudents() {
+            const names = prompt('請輸入學生姓名，用逗號分隔：\n例如：王小明,李小華,張小美');
+            
+            if (!names || !names.trim()) {
+                return;
+            }
+            
+            const nameList = names.split(',').map(name => name.trim()).filter(name => name);
+            
+            if (nameList.length === 0) {
+                alert('請輸入有效的學生姓名！');
+                return;
+            }
+            
+            let startNumber = students.length > 0 ? Math.max(...students.map(s => s.number)) + 1 : 1;
+            let addedCount = 0;
+            
+            nameList.forEach((name, index) => {
+                const number = startNumber + index;
+                
+                // 檢查座號是否重複（雖然應該不會）
+                if (!students.find(s => s.number === number)) {
+                    const student = {
+                        id: Date.now() + index,
+                        number: number,
+                        name: name,
+                        avatar: avatars[Math.floor(Math.random() * avatars.length)], // 隨機頭像
+                        score: 0,
+                        records: [],
+                        seatRow: null,
+                        seatCol: null,
+                        attendance: 'present'
+                    };
+                    
+                    students.push(student);
+                    addedCount++;
+                }
+            });
+            
+            if (addedCount > 0) {
+                students.sort((a, b) => a.number - b.number);
+                saveData();
+                updateClassInfo();
+                renderStudentList();
+                showSuccessMessage(`成功新增 ${addedCount} 位學生！`);
+                
+                // 更新表單中的座號
+                const numberInput = document.getElementById('studentNumber');
+                if (numberInput) {
+                    numberInput.value = Math.max(...students.map(s => s.number)) + 1;
+                }
+            }
+        }
+
+        // 批量新增學生（含學號）
+        function batchAddStudents() {
+            const input = prompt(`請輸入學生資料，每行一位學生，格式：學號 姓名
+例如：
+1 王小明
+2 李小華
+3 張小美
+
+或者用逗號分隔：1 王小明, 2 李小華, 3 張小美`);
+            
+            if (!input || !input.trim()) {
+                return;
+            }
+            
+            // 支援換行或逗號分隔
+            const lines = input.includes('\n') ? 
+                input.split('\n').map(line => line.trim()).filter(line => line) :
+                input.split(',').map(line => line.trim()).filter(line => line);
+            
+            if (lines.length === 0) {
+                alert('請輸入有效的學生資料！');
+                return;
+            }
+            
+            let addedCount = 0;
+            let errors = [];
+            
+            lines.forEach((line, index) => {
+                const parts = line.trim().split(/\s+/);
+                
+                if (parts.length < 2) {
+                    errors.push(`第${index + 1}行格式錯誤：${line}`);
+                    return;
+                }
+                
+                const number = parseInt(parts[0]);
+                const name = parts.slice(1).join(' '); // 支援姓名中有空格
+                
+                if (isNaN(number) || number < 1) {
+                    errors.push(`第${index + 1}行學號無效：${parts[0]}`);
+                    return;
+                }
+                
+                if (!name) {
+                    errors.push(`第${index + 1}行姓名為空`);
+                    return;
+                }
+                
+                // 檢查座號是否重複
+                if (students.find(s => s.number === number)) {
+                    errors.push(`學號 ${number} 已存在`);
+                    return;
+                }
+                
+                const student = {
+                    id: Date.now() + index,
+                    number: number,
+                    name: name,
+                    avatar: avatars[Math.floor(Math.random() * avatars.length)], // 隨機頭像
+                    score: 0,
+                    records: [],
+                    seatRow: null,
+                    seatCol: null,
+                    attendance: 'present'
+                };
+                
+                students.push(student);
+                addedCount++;
+            });
+            
+            if (addedCount > 0) {
+                students.sort((a, b) => a.number - b.number);
+                saveData();
+                updateClassInfo();
+                renderStudentList();
+                
+                let message = `成功新增 ${addedCount} 位學生！`;
+                if (errors.length > 0) {
+                    message += `\n\n以下項目有錯誤：\n${errors.join('\n')}`;
+                }
+                
+                alert(message);
+                
+                // 更新表單中的座號
+                const numberInput = document.getElementById('studentNumber');
+                if (numberInput) {
+                    numberInput.value = Math.max(...students.map(s => s.number)) + 1;
+                }
+            } else if (errors.length > 0) {
+                alert(`新增失敗！\n\n錯誤：\n${errors.join('\n')}`);
+            }
+        }
+
+        // 渲染學生列表
+        function renderStudentList() {
+            const list = document.getElementById('studentList');
+            list.innerHTML = '';
+            
+            students.forEach(student => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+                item.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="text-lg mr-3">${student.avatar}</span>
+                        <div>
+                            <div class="font-medium">${student.number}號 ${student.name}</div>
+                            <div class="text-sm text-gray-500">分數: ${student.score}</div>
+                        </div>
+                    </div>
+                    <button onclick="removeStudent(${student.id})" class="text-red-600 hover:text-red-800">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                    </button>
+                `;
+                list.appendChild(item);
+            });
+            
+            // 設定下一個座號
+            const nextNumber = students.length > 0 ? Math.max(...students.map(s => s.number)) + 1 : 1;
+            document.getElementById('studentNumber').value = nextNumber;
+        }
+
+        // 移除學生
+        function removeStudent(studentId) {
+            if (confirm('確定要移除這位學生嗎？')) {
+                // 從座位表中移除
+                const student = students.find(s => s.id === studentId);
+                if (student && student.seatRow !== null && student.seatCol !== null) {
+                    seatingChart[student.seatRow][student.seatCol] = null;
+                }
+                
+                students = students.filter(s => s.id !== studentId);
+                saveData();
+                updateClassInfo();
+                renderStudentList();
+                
+                if (currentMode === 'seating') {
+                    renderSeatingChart();
+                }
+            }
+        }
+
+        // 顯示座位表
+        function showSeatingChart() {
+            if (students.length === 0) {
+                alert('請先新增學生！');
+                showStudentManager();
+                return;
+            }
+            
+            currentMode = 'seating';
+            renderSeatingChart();
+        }
+
+        // 顯示互動式座位表
+        function showInteractiveSeating() {
+            if (students.length === 0) {
+                alert('請先新增學生！');
+                showStudentManager();
+                return;
+            }
+            
+            currentMode = 'interactive';
+            renderInteractiveSeating();
+        }
+
+        // 渲染座位表
+        function renderSeatingChart() {
+            const content = document.getElementById('mainContent');
+            content.innerHTML = `
+                <div class="mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-gray-900">座位安排</h2>
+                        <div class="flex space-x-2">
+                            <button onclick="autoArrangeSeats()" class="bg-purple-600 text-white px-4 py-2 rounded-md text-sm hover:bg-purple-700">自動排座位</button>
+                            <button onclick="clearAllSeats()" class="bg-gray-600 text-white px-4 py-2 rounded-md text-sm hover:bg-gray-700">清空座位</button>
+                        </div>
+                    </div>
+                    <p class="text-gray-600 mb-4">拖拉學生到座位上，或點擊空座位選擇學生</p>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <!-- 座位表 -->
+                    <div class="lg:col-span-3">
+                        <div class="mb-4 text-center">
+                            <div class="inline-block bg-gray-800 text-white px-6 py-2 rounded-lg">🎯 講台</div>
+                        </div>
+                        <div class="seat-grid" style="grid-template-columns: repeat(${classData.cols}, 1fr);" id="seatingGrid">
+                            <!-- 座位將由JavaScript生成 -->
+                        </div>
+                    </div>
+                    
+                    <!-- 未安排座位的學生 -->
+                    <div class="lg:col-span-1">
+                        <h3 class="font-medium text-gray-900 mb-3">未安排座位</h3>
+                        <div class="space-y-2" id="unassignedStudents">
+                            <!-- 未安排的學生將由JavaScript生成 -->
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            renderSeats();
+            renderUnassignedStudents();
+        }
+
+        // 渲染座位
+        function renderSeats() {
+            const grid = document.getElementById('seatingGrid');
+            grid.innerHTML = '';
+            
+            for (let row = 0; row < classData.rows; row++) {
+                for (let col = 0; col < classData.cols; col++) {
+                    const seat = document.createElement('div');
+                    const student = seatingChart[row][col];
+                    
+                    if (student) {
+                        seat.className = 'student-card bg-white rounded-lg shadow-sm border p-3 cursor-move';
+                        seat.draggable = true;
+                        seat.innerHTML = `
+                            <div class="text-center">
+                                <div class="text-3xl mb-1">${student.avatar}</div>
+                                <div class="text-xs font-medium text-gray-900">${student.number}號</div>
+                                <div class="text-xs text-gray-600">${student.name}</div>
+                                <div class="text-xs mt-1 ${student.score >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                    ${student.score}分
+                                </div>
+                            </div>
+                        `;
+                        
+                        // 拖拉事件
+                        seat.ondragstart = (e) => {
+                            e.dataTransfer.setData('text/plain', JSON.stringify({student: student, fromRow: row, fromCol: col}));
+                            seat.classList.add('dragging');
+                        };
+                        
+                        seat.ondragend = () => {
+                            seat.classList.remove('dragging');
+                        };
+                    } else {
+                        seat.className = 'student-card empty-seat rounded-lg p-3 cursor-pointer flex items-center justify-center';
+                        seat.innerHTML = `
+                            <div class="text-center text-gray-400">
+                                <div class="text-2xl mb-1">💺</div>
+                                <div class="text-xs">空座位</div>
+                            </div>
+                        `;
+                        
+                        seat.onclick = () => selectSeatForStudent(row, col);
+                    }
+                    
+                    // 放置事件
+                    seat.ondragover = (e) => {
+                        e.preventDefault();
+                        seat.classList.add('drop-zone');
+                    };
+                    
+                    seat.ondragleave = () => {
+                        seat.classList.remove('drop-zone');
+                    };
+                    
+                    seat.ondrop = (e) => {
+                        e.preventDefault();
+                        seat.classList.remove('drop-zone');
+                        
+                        const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                        moveStudentToSeat(data.student, data.fromRow, data.fromCol, row, col);
+                    };
+                    
+                    grid.appendChild(seat);
+                }
+            }
+        }
+
+        // 渲染未安排座位的學生
+        function renderUnassignedStudents() {
+            const container = document.getElementById('unassignedStudents');
+            container.innerHTML = '';
+            
+            const unassigned = students.filter(s => s.seatRow === null || s.seatCol === null);
+            
+            unassigned.forEach(student => {
+                const card = document.createElement('div');
+                card.className = 'student-card bg-white rounded-lg shadow-sm border p-3 cursor-move';
+                card.draggable = true;
+                card.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="text-2xl mr-3">${student.avatar}</span>
+                        <div>
+                            <div class="text-sm font-medium">${student.number}號 ${student.name}</div>
+                            <div class="text-xs text-gray-500">${student.score}分</div>
+                        </div>
+                    </div>
+                `;
+                
+                card.ondragstart = (e) => {
+                    e.dataTransfer.setData('text/plain', JSON.stringify({student: student, fromRow: null, fromCol: null}));
+                    card.classList.add('dragging');
+                };
+                
+                card.ondragend = () => {
+                    card.classList.remove('dragging');
+                };
+                
+                container.appendChild(card);
+            });
+            
+            if (unassigned.length === 0) {
+                container.innerHTML = '<div class="text-gray-500 text-sm text-center py-4">所有學生都已安排座位</div>';
+            }
+        }
+
+        // 移動學生到座位
+        function moveStudentToSeat(student, fromRow, fromCol, toRow, toCol) {
+            // 清除原位置
+            if (fromRow !== null && fromCol !== null) {
+                seatingChart[fromRow][fromCol] = null;
+            }
+            
+            // 如果目標位置有學生，交換位置
+            const targetStudent = seatingChart[toRow][toCol];
+            if (targetStudent) {
+                if (fromRow !== null && fromCol !== null) {
+                    seatingChart[fromRow][fromCol] = targetStudent;
+                    targetStudent.seatRow = fromRow;
+                    targetStudent.seatCol = fromCol;
+                } else {
+                    targetStudent.seatRow = null;
+                    targetStudent.seatCol = null;
+                }
+            }
+            
+            // 放置學生到新位置
+            seatingChart[toRow][toCol] = student;
+            student.seatRow = toRow;
+            student.seatCol = toCol;
+            
+            saveData();
+            renderSeats();
+            renderUnassignedStudents();
+        }
+
+        // 選擇座位給學生
+        function selectSeatForStudent(row, col) {
+            const unassigned = students.filter(s => s.seatRow === null || s.seatCol === null);
+            
+            if (unassigned.length === 0) {
+                alert('所有學生都已安排座位！');
+                return;
+            }
+            
+            const studentName = prompt(`選擇要安排到這個座位的學生：\n${unassigned.map((s, i) => `${i + 1}. ${s.number}號 ${s.name}`).join('\n')}\n\n請輸入編號：`);
+            
+            if (studentName) {
+                const index = parseInt(studentName) - 1;
+                if (index >= 0 && index < unassigned.length) {
+                    const student = unassigned[index];
+                    moveStudentToSeat(student, null, null, row, col);
+                }
+            }
+        }
+
+        // 自動排座位
+        function autoArrangeSeats() {
+            if (confirm('這將清空現有座位安排，確定要自動排座位嗎？')) {
+                // 清空座位表
+                initializeSeatingChart();
+                
+                // 重置學生座位資訊
+                students.forEach(s => {
+                    s.seatRow = null;
+                    s.seatCol = null;
+                });
+                
+                // 按座號順序排列
+                const sortedStudents = [...students].sort((a, b) => a.number - b.number);
+                let studentIndex = 0;
+                
+                for (let row = 0; row < classData.rows && studentIndex < sortedStudents.length; row++) {
+                    for (let col = 0; col < classData.cols && studentIndex < sortedStudents.length; col++) {
+                        const student = sortedStudents[studentIndex];
+                        seatingChart[row][col] = student;
+                        student.seatRow = row;
+                        student.seatCol = col;
+                        studentIndex++;
+                    }
+                }
+                
+                saveData();
+                renderSeats();
+                renderUnassignedStudents();
+            }
+        }
+
+        // 清空所有座位
+        function clearAllSeats() {
+            if (confirm('確定要清空所有座位安排嗎？')) {
+                initializeSeatingChart();
+                students.forEach(s => {
+                    s.seatRow = null;
+                    s.seatCol = null;
+                });
+                
+                saveData();
+                renderSeats();
+                renderUnassignedStudents();
+            }
+        }
+
+        // 顯示評分模式
+        function showScoreMode() {
+            if (students.length === 0) {
+                alert('請先新增學生！');
+                showStudentManager();
+                return;
+            }
+            
+            currentMode = 'scoring';
+            renderScoreMode();
+        }
+
+        // 渲染評分模式
+        function renderScoreMode() {
+            const content = document.getElementById('mainContent');
+            content.innerHTML = `
+                <!-- 操作面板 -->
+                <div class="bg-white rounded-lg shadow-sm border mb-8 p-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                        <div class="flex-1">
+                            <h2 class="text-lg font-medium text-gray-900 mb-4">快速操作</h2>
+                            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                                <button class="action-btn bg-green-500 hover:bg-green-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('positive', 1, '舉手發言')">
+                                    ✋ 舉手發言 +1
+                                </button>
+                                <button class="action-btn bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('positive', 2, '幫助同學')">
+                                    🤝 幫助同學 +2
+                                </button>
+                                <button class="action-btn bg-purple-500 hover:bg-purple-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('positive', 3, '優秀表現')">
+                                    ⭐ 優秀表現 +3
+                                </button>
+                                <button class="action-btn bg-orange-500 hover:bg-orange-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('negative', -1, '上課講話')">
+                                    🗣️ 上課講話 -1
+                                </button>
+                                <button class="action-btn bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('negative', -2, '未交作業')">
+                                    📝 未交作業 -2
+                                </button>
+                                <button class="action-btn bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded-md text-sm font-medium" onclick="setAction('negative', -1, '遲到')">
+                                    ⏰ 遲到 -1
+                                </button>
+                            </div>
+                        </div>
+                        <div class="lg:ml-6">
+                            <div class="text-sm text-gray-600 mb-2">目前選擇：</div>
+                            <div id="currentAction" class="text-lg font-medium text-gray-900">請選擇操作</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 學生網格 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4" id="scoringGrid">
+                    <!-- 學生卡片將由JavaScript生成 -->
+                </div>
+            `;
+            
+            renderScoringStudents();
+        }
+
+        // 渲染評分模式的學生
+        function renderScoringStudents() {
+            const grid = document.getElementById('scoringGrid');
+            grid.innerHTML = '';
+
+            students.forEach(student => {
+                const card = document.createElement('div');
+                card.className = `student-card bg-white rounded-lg shadow-sm border p-4 cursor-pointer ${selectedStudents.has(student.id) ? 'selected' : ''}`;
+                card.onclick = () => toggleStudentForScoring(student.id);
+                
+                const scoreColor = student.score > 0 ? 'text-green-600 bg-green-50' : 
+                                 student.score < 0 ? 'text-red-600 bg-red-50' : 
+                                 'text-gray-600 bg-gray-50';
+                
+                card.innerHTML = `
+                    <div class="text-center">
+                        <div class="text-4xl mb-2">${student.avatar}</div>
+                        <h3 class="text-sm font-medium text-gray-900 mb-1">${student.number}號</h3>
+                        <h3 class="text-sm font-medium text-gray-900 mb-2">${student.name}</h3>
+                        <div class="score-display ${scoreColor} px-2 py-1 rounded text-sm font-medium">
+                            ${student.score}
+                        </div>
+                        ${student.records.length > 0 ? `
+                            <div class="mt-2 text-xs text-gray-500">
+                                最近: ${student.records[student.records.length - 1].behavior}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // 切換學生選擇狀態（評分模式）
+        function toggleStudentForScoring(studentId) {
+            if (selectedStudents.has(studentId)) {
+                selectedStudents.delete(studentId);
+            } else {
+                selectedStudents.add(studentId);
+            }
+            
+            // 如果有選擇的操作且有選中的學生，立即執行
+            if (currentAction && selectedStudents.size > 0) {
+                applyActionToSelected();
+            } else {
+                renderScoringStudents();
+            }
+        }
+
+        // 設置當前操作
+        function setAction(type, points, behavior) {
+            currentAction = { type, points, behavior };
+            document.getElementById('currentAction').textContent = `${behavior} (${points > 0 ? '+' : ''}${points})`;
+            
+            // 如果有選中的學生，立即執行操作
+            if (selectedStudents.size > 0) {
+                applyActionToSelected();
+            }
+        }
+
+        // 對選中的學生執行操作
+        function applyActionToSelected() {
+            if (!currentAction || selectedStudents.size === 0) return;
+
+            selectedStudents.forEach(studentId => {
+                const student = students.find(s => s.id === studentId);
+                if (student) {
+                    student.score += currentAction.points;
+                    student.records.push({
+                        behavior: currentAction.behavior,
+                        points: currentAction.points,
+                        timestamp: new Date()
+                    });
+                }
+            });
+
+            // 清除選擇
+            selectedStudents.clear();
+            
+            // 儲存並重新渲染
+            saveData();
+            renderScoringStudents();
+        }
+
+        // 點擊模態框外部關閉
+        document.getElementById('classModal').onclick = function(e) {
+            if (e.target === this) closeClassSettings();
+        };
+        
+        document.getElementById('studentModal').onclick = function(e) {
+            if (e.target === this) closeStudentManager();
+        };
+
+        // 渲染互動式座位表
+        function renderInteractiveSeating() {
+            const content = document.getElementById('mainContent');
+            content.innerHTML = `
+                <div class="mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-gray-900">互動式座位表</h2>
+                        <div class="flex space-x-2">
+                            <button onclick="markAllPresent()" class="bg-green-600 text-white px-3 py-2 rounded-md text-sm hover:bg-green-700">全部出席</button>
+                            <button onclick="resetAttendance()" class="bg-gray-600 text-white px-3 py-2 rounded-md text-sm hover:bg-gray-700">重置出席</button>
+                            <button onclick="showAttendanceReport()" class="bg-blue-600 text-white px-3 py-2 rounded-md text-sm hover:bg-blue-700">出席報告</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-6 text-sm text-gray-600 mb-4">
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-green-500 rounded-full mr-2"></div>
+                            <span>出席</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-red-500 rounded-full mr-2"></div>
+                            <span>缺席</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-4 h-4 bg-yellow-500 rounded-full mr-2"></div>
+                            <span>遲到</span>
+                        </div>
+                        <span class="ml-4">💡 點擊學生可快速加分扣分，滑鼠懸停查看詳細資訊</span>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <!-- 互動式座位表 -->
+                    <div class="lg:col-span-3">
+                        <div class="mb-4 text-center">
+                            <div class="inline-block bg-gray-800 text-white px-6 py-2 rounded-lg">🎯 講台</div>
+                        </div>
+                        <div class="seat-grid" style="grid-template-columns: repeat(${classData.cols}, 1fr);" id="interactiveGrid">
+                            <!-- 座位將由JavaScript生成 -->
+                        </div>
+                    </div>
+                    
+                    <!-- 快速操作面板 -->
+                    <div class="lg:col-span-1">
+                        <div class="bg-white rounded-lg shadow-sm border p-4 mb-4">
+                            <h3 class="font-medium text-gray-900 mb-3">快速操作</h3>
+                            <div class="space-y-2">
+                                <button onclick="setQuickAction(1, '舉手發言')" class="w-full bg-green-500 text-white py-2 px-3 rounded text-sm hover:bg-green-600">
+                                    ✋ 舉手發言 +1
+                                </button>
+                                <button onclick="setQuickAction(2, '幫助同學')" class="w-full bg-blue-500 text-white py-2 px-3 rounded text-sm hover:bg-blue-600">
+                                    🤝 幫助同學 +2
+                                </button>
+                                <button onclick="setQuickAction(3, '優秀表現')" class="w-full bg-purple-500 text-white py-2 px-3 rounded text-sm hover:bg-purple-600">
+                                    ⭐ 優秀表現 +3
+                                </button>
+                                <button onclick="setQuickAction(-1, '上課講話')" class="w-full bg-orange-500 text-white py-2 px-3 rounded text-sm hover:bg-orange-600">
+                                    🗣️ 上課講話 -1
+                                </button>
+                                <button onclick="setQuickAction(-2, '未交作業')" class="w-full bg-red-500 text-white py-2 px-3 rounded text-sm hover:bg-red-600">
+                                    📝 未交作業 -2
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-white rounded-lg shadow-sm border p-4">
+                            <h3 class="font-medium text-gray-900 mb-3">班級統計</h3>
+                            <div id="classStats" class="space-y-2 text-sm">
+                                <!-- 統計資訊將由JavaScript生成 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            renderInteractiveSeats();
+            updateClassStats();
+        }
+
+        // 渲染互動式座位
+        function renderInteractiveSeats() {
+            const grid = document.getElementById('interactiveGrid');
+            grid.innerHTML = '';
+            
+            for (let row = 0; row < classData.rows; row++) {
+                for (let col = 0; col < classData.cols; col++) {
+                    const seat = document.createElement('div');
+                    const student = seatingChart[row][col];
+                    
+                    if (student) {
+                        seat.className = 'interactive-seat student-card bg-white rounded-lg shadow-sm border p-3 cursor-pointer';
+                        
+                        const scoreColor = student.score > 0 ? 'text-green-600' : 
+                                         student.score < 0 ? 'text-red-600' : 'text-gray-600';
+                        
+                        seat.innerHTML = `
+                            <div class="text-center relative">
+                                <div class="attendance-indicator ${student.attendance}"></div>
+                                <div class="text-3xl mb-1">${student.avatar}</div>
+                                <div class="text-xs font-medium text-gray-900">${student.number}號</div>
+                                <div class="text-xs text-gray-600 mb-1">${student.name}</div>
+                                <div class="text-xs font-medium ${scoreColor}">${student.score}分</div>
+                                
+                                <!-- 懸停資訊卡 -->
+                                <div class="student-info-popup">
+                                    <div class="flex items-center mb-2">
+                                        <span class="text-2xl mr-2">${student.avatar}</span>
+                                        <div>
+                                            <div class="font-medium">${student.number}號 ${student.name}</div>
+                                            <div class="text-sm text-gray-500">總分: ${student.score}</div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="mb-3">
+                                        <div class="text-xs text-gray-600 mb-1">出席狀態:</div>
+                                        <div class="flex space-x-1">
+                                            <button onclick="setAttendance(${student.id}, 'present')" 
+                                                class="quick-action-btn ${student.attendance === 'present' ? 'bg-green-500 text-white' : 'bg-gray-200'} rounded">出席</button>
+                                            <button onclick="setAttendance(${student.id}, 'late')" 
+                                                class="quick-action-btn ${student.attendance === 'late' ? 'bg-yellow-500 text-white' : 'bg-gray-200'} rounded">遲到</button>
+                                            <button onclick="setAttendance(${student.id}, 'absent')" 
+                                                class="quick-action-btn ${student.attendance === 'absent' ? 'bg-red-500 text-white' : 'bg-gray-200'} rounded">缺席</button>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="mb-2">
+                                        <div class="text-xs text-gray-600 mb-1">快速評分:</div>
+                                        <div class="flex space-x-1">
+                                            <button onclick="quickScore(${student.id}, 1)" class="quick-action-btn bg-green-500 text-white rounded">+1</button>
+                                            <button onclick="quickScore(${student.id}, 2)" class="quick-action-btn bg-blue-500 text-white rounded">+2</button>
+                                            <button onclick="quickScore(${student.id}, -1)" class="quick-action-btn bg-orange-500 text-white rounded">-1</button>
+                                            <button onclick="quickScore(${student.id}, -2)" class="quick-action-btn bg-red-500 text-white rounded">-2</button>
+                                        </div>
+                                    </div>
+                                    
+                                    ${student.records.length > 0 ? `
+                                        <div class="text-xs text-gray-500 border-t pt-2">
+                                            最近記錄: ${student.records.slice(-2).map(r => r.behavior).join(', ')}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                        
+                        // 點擊學生執行快速操作
+                        seat.onclick = (e) => {
+                            e.stopPropagation();
+                            if (currentQuickAction) {
+                                applyQuickAction(student.id);
+                            }
+                        };
+                        
+                    } else {
+                        seat.className = 'student-card empty-seat rounded-lg p-3 flex items-center justify-center';
+                        seat.innerHTML = `
+                            <div class="text-center text-gray-400">
+                                <div class="text-2xl mb-1">💺</div>
+                                <div class="text-xs">空座位</div>
+                            </div>
+                        `;
+                    }
+                    
+                    grid.appendChild(seat);
+                }
+            }
+        }
+
+        // 快速操作相關變數和函數
+        let currentQuickAction = null;
+
+        function setQuickAction(points, behavior) {
+            currentQuickAction = { points, behavior };
+            
+            // 高亮顯示可操作的座位
+            document.querySelectorAll('.interactive-seat').forEach(seat => {
+                if (!seat.classList.contains('empty-seat')) {
+                    seat.classList.add('highlighted');
+                }
+            });
+            
+            // 3秒後取消高亮
+            setTimeout(() => {
+                document.querySelectorAll('.interactive-seat').forEach(seat => {
+                    seat.classList.remove('highlighted');
+                });
+                currentQuickAction = null;
+            }, 3000);
+        }
+
+        function applyQuickAction(studentId) {
+            if (!currentQuickAction) return;
+            
+            const student = students.find(s => s.id === studentId);
+            if (student) {
+                student.score += currentQuickAction.points;
+                student.records.push({
+                    behavior: currentQuickAction.behavior,
+                    points: currentQuickAction.points,
+                    timestamp: new Date()
+                });
+                
+                saveData();
+                renderInteractiveSeats();
+                updateClassStats();
+                
+                // 取消高亮
+                document.querySelectorAll('.interactive-seat').forEach(seat => {
+                    seat.classList.remove('highlighted');
+                });
+                currentQuickAction = null;
+            }
+        }
+
+        function quickScore(studentId, points) {
+            const student = students.find(s => s.id === studentId);
+            if (student) {
+                const behaviors = {
+                    1: '舉手發言',
+                    2: '幫助同學',
+                    3: '優秀表現',
+                    '-1': '需要改進',
+                    '-2': '違反規定'
+                };
+                
+                student.score += points;
+                student.records.push({
+                    behavior: behaviors[points] || '快速評分',
+                    points: points,
+                    timestamp: new Date()
+                });
+                
+                saveData();
+                renderInteractiveSeats();
+                updateClassStats();
+            }
+        }
+
+        function setAttendance(studentId, status) {
+            const student = students.find(s => s.id === studentId);
+            if (student) {
+                student.attendance = status;
+                saveData();
+                renderInteractiveSeats();
+                updateClassStats();
+            }
+        }
+
+        function markAllPresent() {
+            students.forEach(student => {
+                student.attendance = 'present';
+            });
+            saveData();
+            renderInteractiveSeats();
+            updateClassStats();
+        }
+
+        function resetAttendance() {
+            if (confirm('確定要重置所有學生的出席狀態嗎？')) {
+                students.forEach(student => {
+                    student.attendance = 'present';
+                });
+                saveData();
+                renderInteractiveSeats();
+                updateClassStats();
+            }
+        }
+
+        function updateClassStats() {
+            const statsContainer = document.getElementById('classStats');
+            if (!statsContainer) return;
+            
+            const totalStudents = students.length;
+            const presentCount = students.filter(s => s.attendance === 'present').length;
+            const absentCount = students.filter(s => s.attendance === 'absent').length;
+            const lateCount = students.filter(s => s.attendance === 'late').length;
+            
+            const avgScore = totalStudents > 0 ? (students.reduce((sum, s) => sum + s.score, 0) / totalStudents).toFixed(1) : 0;
+            const topStudent = students.reduce((top, student) => student.score > top.score ? student : top, students[0] || {score: 0, name: '無'});
+            
+            statsContainer.innerHTML = `
+                <div class="flex justify-between">
+                    <span class="text-gray-600">總學生數:</span>
+                    <span class="font-medium">${totalStudents}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">出席:</span>
+                    <span class="font-medium text-green-600">${presentCount}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">遲到:</span>
+                    <span class="font-medium text-yellow-600">${lateCount}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-600">缺席:</span>
+                    <span class="font-medium text-red-600">${absentCount}</span>
+                </div>
+                <div class="border-t pt-2 mt-2">
+                    <div class="flex justify-between">
+                        <span class="text-gray-600">平均分數:</span>
+                        <span class="font-medium">${avgScore}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-600">最高分:</span>
+                        <span class="font-medium">${topStudent.name} (${topStudent.score})</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function showAttendanceReport() {
+            const presentStudents = students.filter(s => s.attendance === 'present');
+            const absentStudents = students.filter(s => s.attendance === 'absent');
+            const lateStudents = students.filter(s => s.attendance === 'late');
+            
+            let report = `📊 出席報告 (${new Date().toLocaleDateString()})\n\n`;
+            report += `✅ 出席 (${presentStudents.length}人):\n`;
+            presentStudents.forEach(s => report += `${s.number}號 ${s.name}\n`);
+            
+            if (lateStudents.length > 0) {
+                report += `\n⏰ 遲到 (${lateStudents.length}人):\n`;
+                lateStudents.forEach(s => report += `${s.number}號 ${s.name}\n`);
+            }
+            
+            if (absentStudents.length > 0) {
+                report += `\n❌ 缺席 (${absentStudents.length}人):\n`;
+                absentStudents.forEach(s => report += `${s.number}號 ${s.name}\n`);
+            }
+            
+            alert(report);
+        }
+
+        // 啟動應用
+        init();
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'98b3f32c30f48098',t:'MTc1OTkwODgwNC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
